@@ -19,33 +19,26 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
-      # 1. Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      # 2. Check ZIP file
       - name: Check ZIP file
         shell: bash
         run: |
           set -euo pipefail
-
           if [ ! -f "$PROJECT_ZIP" ]; then
             echo "ERROR: Missing $PROJECT_ZIP"
             ls -lah
             exit 1
           fi
-
-          echo "Project ZIP found:"
           ls -lh "$PROJECT_ZIP"
 
-      # 3. Set up Java 17
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
-      # 4. Set up Android SDK
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
@@ -53,20 +46,17 @@ jobs:
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
 
-      # 5. Install Gradle
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
-      # 6. Extract Android project
       - name: Extract Android project
         shell: bash
         run: |
           set -euo pipefail
 
           mkdir -p extracted
-
           unzip -q "$PROJECT_ZIP" -d extracted
 
           PROJECT_DIR="extracted/CampusDZ_Android"
@@ -88,10 +78,8 @@ jobs:
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Project extracted successfully."
 
-          echo "Android project extracted successfully."
-
-      # 7. Prepare release signing
       - name: Prepare release signing
         shell: bash
         env:
@@ -101,60 +89,46 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -n "${CAMPUS_KEYSTORE_BASE64:-}" ] && \
-             [ -n "${CAMPUS_KEYSTORE_PASSWORD:-}" ]; then
-
-            # Match the exact path requested by the current Gradle error.
-            KEYSTORE_DIR="$PROJECT_DIR/app/extracted/CampusDZ_Android"
-            KEYSTORE_PATH="$KEYSTORE_DIR/campus-release.keystore"
-
-            mkdir -p "$KEYSTORE_DIR"
-
-            echo "$CAMPUS_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
-
-            if [ ! -s "$KEYSTORE_PATH" ]; then
-              echo "ERROR: Keystore file is empty."
-              exit 1
-            fi
-
-            echo "CAMPUS_KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-            echo "CAMPUS_KEYSTORE_PASSWORD=$CAMPUS_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-
-            if [ -n "${CAMPUS_KEY_PASSWORD:-}" ]; then
-              echo "CAMPUS_KEY_PASSWORD=$CAMPUS_KEY_PASSWORD" >> "$GITHUB_ENV"
-            else
-              echo "CAMPUS_KEY_PASSWORD=$CAMPUS_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
-            fi
-
-            echo "BUILD_TYPE=release" >> "$GITHUB_ENV"
-
-            echo "Release keystore restored successfully."
-            echo "Keystore location verified."
-
-          else
-            echo "BUILD_TYPE=debug" >> "$GITHUB_ENV"
-            echo "No release signing secrets found."
-            echo "Debug build will be generated."
+          if [ -z "${CAMPUS_KEYSTORE_BASE64:-}" ] || \
+             [ -z "${CAMPUS_KEYSTORE_PASSWORD:-}" ]; then
+            echo "ERROR: Release signing secrets are missing."
+            exit 1
           fi
 
-      # 8. Verify signing configuration
-      - name: Verify signing configuration
+          KEYSTORE_PATH="$GITHUB_WORKSPACE/campus-release.keystore"
+
+          echo "$CAMPUS_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+
+          if [ ! -s "$KEYSTORE_PATH" ]; then
+            echo "ERROR: Keystore file is empty."
+            exit 1
+          fi
+
+          echo "CAMPUS_KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "CAMPUS_KEYSTORE_PASSWORD=$CAMPUS_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+
+          if [ -n "${CAMPUS_KEY_PASSWORD:-}" ]; then
+            echo "CAMPUS_KEY_PASSWORD=$CAMPUS_KEY_PASSWORD" >> "$GITHUB_ENV"
+          else
+            echo "CAMPUS_KEY_PASSWORD=$CAMPUS_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+          fi
+
+          echo "BUILD_TYPE=release" >> "$GITHUB_ENV"
+
+          echo "Release keystore prepared."
+
+      - name: Verify signing file
         shell: bash
         run: |
           set -euo pipefail
 
-          if [ "$BUILD_TYPE" = "release" ]; then
-            if [ ! -f "$CAMPUS_KEYSTORE_FILE" ]; then
-              echo "ERROR: Release keystore not found."
-              exit 1
-            fi
-
-            echo "Release signing file is ready."
-          else
-            echo "Building unsigned-by-release-config debug variants."
+          if [ ! -f "$CAMPUS_KEYSTORE_FILE" ]; then
+            echo "ERROR: Keystore not found."
+            exit 1
           fi
 
-      # 9. Build APK and AAB
+          echo "Keystore file exists."
+
       - name: Build APK and AAB
         shell: bash
         run: |
@@ -165,13 +139,8 @@ jobs:
           echo "Gradle version:"
           gradle --version
 
-          if [ "$BUILD_TYPE" = "release" ]; then
-            gradle --no-daemon clean assembleRelease bundleRelease
-          else
-            gradle --no-daemon clean assembleDebug bundleDebug
-          fi
+          gradle --no-daemon clean assembleRelease bundleRelease
 
-      # 10. Collect APK and AAB
       - name: Collect APK and AAB
         shell: bash
         run: |
@@ -185,14 +154,13 @@ jobs:
             -exec cp {} "$GITHUB_WORKSPACE/output/" \;
 
           if [ -z "$(find "$GITHUB_WORKSPACE/output" -type f -print -quit)" ]; then
-            echo "ERROR: No APK or AAB files were generated."
+            echo "ERROR: No APK or AAB files generated."
             exit 1
           fi
 
           echo "Generated files:"
           ls -lh "$GITHUB_WORKSPACE/output"
 
-      # 11. Upload APK and AAB
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
