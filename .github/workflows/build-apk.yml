@@ -1,5 +1,5 @@
 
-name: Build Campus DZ v24 - Multi University APK and AAB
+name: Build Campus DZ v24 - Vertical Scroll Fix APK and AAB
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  PROJECT_ZIP: "Campus-DZ-v24-Multi-University.zip"
+  PROJECT_ZIP: "Campus-DZ-v24-Vertical-Scroll-Fix.zip"
   GRADLE_VERSION: "8.9"
 
 jobs:
@@ -26,11 +26,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+
           if [ ! -f "$PROJECT_ZIP" ]; then
             echo "ERROR: Missing $PROJECT_ZIP"
             ls -lah
             exit 1
           fi
+
           ls -lh "$PROJECT_ZIP"
 
       - name: Set up Java 17
@@ -78,6 +80,7 @@ jobs:
           fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+
           echo "Project extracted successfully."
 
       - name: Prepare release signing
@@ -105,6 +108,7 @@ jobs:
           fi
 
           echo "CAMPUS_KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+
           echo "CAMPUS_KEYSTORE_PASSWORD=$CAMPUS_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
 
           if [ -n "${CAMPUS_KEY_PASSWORD:-}" ]; then
@@ -161,10 +165,33 @@ jobs:
           echo "Generated files:"
           ls -lh "$GITHUB_WORKSPACE/output"
 
+      - name: Verify APK and AAB
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          APK_COUNT=$(find output -type f -name "*.apk" | wc -l)
+          AAB_COUNT=$(find output -type f -name "*.aab" | wc -l)
+
+          if [ "$APK_COUNT" -eq 0 ]; then
+            echo "ERROR: APK not generated."
+            exit 1
+          fi
+
+          if [ "$AAB_COUNT" -eq 0 ]; then
+            echo "ERROR: AAB not generated."
+            exit 1
+          fi
+
+          echo "APK count: $APK_COUNT"
+          echo "AAB count: $AAB_COUNT"
+
+          ls -lh output
+
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
-          name: Campus-DZ-v24-APK-AAB
+          name: Campus-DZ-v24-Vertical-Scroll-Fix-APK-AAB
           path: output/*
           if-no-files-found: error
           retention-days: 30
