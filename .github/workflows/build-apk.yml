@@ -31,7 +31,6 @@ jobs:
 
           if [ ! -f "$PROJECT_ZIP" ]; then
             echo "ERROR: Missing $PROJECT_ZIP in repository root."
-            echo "Available files:"
             ls -lah
             exit 1
           fi
@@ -46,13 +45,13 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # 4. Set up Android SDK (FIXED)
+      # 4. Set up Android SDK
       - name: Set up Android SDK
         uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools'
-          accept-android-sdk-licenses: 'yes'
-          log-accepted-android-sdk-licenses: 'false'
+          accept-android-sdk-licenses: true
+          log-accepted-android-sdk-licenses: false
 
       # 5. Install Gradle
       - name: Install Gradle
@@ -169,3 +168,4 @@ jobs:
           path: output/*
           if-no-files-found: error
           retention-days: 30
+          
