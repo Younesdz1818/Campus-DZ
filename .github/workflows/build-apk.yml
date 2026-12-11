@@ -1,4 +1,5 @@
-name: Build Campus DZ v22 - Banner Fix APK and AAB
+
+name: Build Campus DZ v24 - Multi University APK and AAB
 
 on:
   workflow_dispatch:
@@ -10,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  PROJECT_ZIP: "Campus-DZ-v22-AdMob-Banner-Fix.zip"
+  PROJECT_ZIP: "Campus-DZ-v24-Multi-University.zip"
   GRADLE_VERSION: "8.9"
 
 jobs:
@@ -25,15 +26,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           if [ ! -f "$PROJECT_ZIP" ]; then
-            echo "ERROR: Missing $PROJECT_ZIP in repository root."
-            echo "Files available:"
+            echo "ERROR: Missing $PROJECT_ZIP"
             ls -lah
             exit 1
           fi
-
-          echo "ZIP file found:"
           ls -lh "$PROJECT_ZIP"
 
       - name: Set up Java 17
@@ -54,32 +51,17 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           mkdir -p extracted
-
           unzip -q "$PROJECT_ZIP" -d extracted
 
           PROJECT_DIR="extracted/CampusDZ_Android"
 
-          if [ ! -f "$PROJECT_DIR/settings.gradle" ]; then
-            echo "ERROR: settings.gradle not found."
-            find extracted -maxdepth 4 -type f | head -100
-            exit 1
-          fi
-
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
-            echo "ERROR: app/build.gradle not found."
-            exit 1
-          fi
-
-          if [ ! -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml" ]; then
-            echo "ERROR: AndroidManifest.xml not found."
-            exit 1
-          fi
+          test -f "$PROJECT_DIR/settings.gradle"
+          test -f "$PROJECT_DIR/app/build.gradle"
+          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-
-          echo "Android project extracted successfully."
+          echo "Project extracted successfully."
 
       - name: Prepare release signing
         shell: bash
@@ -103,17 +85,15 @@ jobs:
             fi
 
             echo "BUILD_TYPE=release" >> "$GITHUB_ENV"
-            echo "Release signing is configured."
           else
             echo "BUILD_TYPE=debug" >> "$GITHUB_ENV"
-            echo "No release keystore secrets found. Debug build will be generated."
+            echo "No release signing secrets. Building debug."
           fi
 
       - name: Build APK and AAB
         shell: bash
         run: |
           set -euo pipefail
-
           cd "$PROJECT_DIR"
 
           if [ "$BUILD_TYPE" = "release" ]; then
@@ -126,7 +106,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           mkdir -p "$GITHUB_WORKSPACE/output"
 
           find "$PROJECT_DIR/app/build/outputs" \
@@ -135,17 +114,16 @@ jobs:
             -exec cp {} "$GITHUB_WORKSPACE/output/" \;
 
           if [ -z "$(find "$GITHUB_WORKSPACE/output" -type f)" ]; then
-            echo "ERROR: No APK or AAB files were generated."
+            echo "ERROR: No APK or AAB generated."
             exit 1
           fi
 
-          echo "Generated files:"
           ls -lh "$GITHUB_WORKSPACE/output"
 
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
-          name: Campus-DZ-v22-APK-AAB
+          name: Campus-DZ-v24-APK-AAB
           path: output/*
           if-no-files-found: error
           retention-days: 30
