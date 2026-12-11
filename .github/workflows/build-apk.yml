@@ -19,50 +19,80 @@ jobs:
     runs-on: ubuntu-latest
 
     steps:
+      # 1. Checkout repository
       - name: Checkout repository
         uses: actions/checkout@v4
 
+      # 2. Check ZIP file
       - name: Check ZIP file
         shell: bash
         run: |
           set -euo pipefail
+
           if [ ! -f "$PROJECT_ZIP" ]; then
-            echo "ERROR: Missing $PROJECT_ZIP"
+            echo "ERROR: Missing $PROJECT_ZIP in repository root."
+            echo "Available files:"
             ls -lah
             exit 1
           fi
+
+          echo "Project ZIP found:"
           ls -lh "$PROJECT_ZIP"
 
+      # 3. Set up Java 17
       - name: Set up Java 17
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: "17"
 
+      # 4. Set up Android SDK (FIXED)
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+          accept-android-sdk-licenses: 'yes'
+          log-accepted-android-sdk-licenses: 'false'
 
+      # 5. Install Gradle
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.9"
 
+      # 6. Extract Android project
       - name: Extract Android project
         shell: bash
         run: |
           set -euo pipefail
+
           mkdir -p extracted
+
           unzip -q "$PROJECT_ZIP" -d extracted
 
           PROJECT_DIR="extracted/CampusDZ_Android"
 
-          test -f "$PROJECT_DIR/settings.gradle"
-          test -f "$PROJECT_DIR/app/build.gradle"
-          test -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml"
+          if [ ! -f "$PROJECT_DIR/settings.gradle" ]; then
+            echo "ERROR: settings.gradle not found."
+            find extracted -maxdepth 5 -type f | head -100
+            exit 1
+          fi
+
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
+            echo "ERROR: app/build.gradle not found."
+            exit 1
+          fi
+
+          if [ ! -f "$PROJECT_DIR/app/src/main/AndroidManifest.xml" ]; then
+            echo "ERROR: AndroidManifest.xml not found."
+            exit 1
+          fi
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
-          echo "Project extracted successfully."
 
+          echo "Android project extracted successfully."
+
+      # 7. Prepare release signing
       - name: Prepare release signing
         shell: bash
         env:
@@ -73,6 +103,7 @@ jobs:
           set -euo pipefail
 
           if [ -n "$CAMPUS_KEYSTORE_BASE64" ] && [ -n "$CAMPUS_KEYSTORE_PASSWORD" ]; then
+
             echo "$CAMPUS_KEYSTORE_BASE64" | base64 --decode > "$PROJECT_DIR/campus-release.keystore"
 
             echo "CAMPUS_KEYSTORE_FILE=$PROJECT_DIR/campus-release.keystore" >> "$GITHUB_ENV"
@@ -85,15 +116,22 @@ jobs:
             fi
 
             echo "BUILD_TYPE=release" >> "$GITHUB_ENV"
+            echo "Release signing configured."
+
           else
+
             echo "BUILD_TYPE=debug" >> "$GITHUB_ENV"
-            echo "No release signing secrets. Building debug."
+            echo "No release signing secrets found."
+            echo "Debug build will be generated."
+
           fi
 
+      # 8. Build APK and AAB
       - name: Build APK and AAB
         shell: bash
         run: |
           set -euo pipefail
+
           cd "$PROJECT_DIR"
 
           if [ "$BUILD_TYPE" = "release" ]; then
@@ -102,10 +140,12 @@ jobs:
             gradle --no-daemon clean assembleDebug bundleDebug
           fi
 
+      # 9. Collect APK and AAB
       - name: Collect APK and AAB
         shell: bash
         run: |
           set -euo pipefail
+
           mkdir -p "$GITHUB_WORKSPACE/output"
 
           find "$PROJECT_DIR/app/build/outputs" \
@@ -114,12 +154,14 @@ jobs:
             -exec cp {} "$GITHUB_WORKSPACE/output/" \;
 
           if [ -z "$(find "$GITHUB_WORKSPACE/output" -type f)" ]; then
-            echo "ERROR: No APK or AAB generated."
+            echo "ERROR: No APK or AAB files were generated."
             exit 1
           fi
 
+          echo "Generated files:"
           ls -lh "$GITHUB_WORKSPACE/output"
 
+      # 10. Upload APK and AAB
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
