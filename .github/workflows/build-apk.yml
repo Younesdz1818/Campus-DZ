@@ -1,5 +1,4 @@
-
-name: Build Campus DZ v25 - University Display Fix APK and AAB
+name: Build Campus DZ v25 - Legacy University Setup APK and AAB
 
 on:
   workflow_dispatch:
@@ -11,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  PROJECT_ZIP: "Campus-DZ-v25-University-Isolation-Phase2-University-Display-Fix.zip"
+  PROJECT_ZIP: "Campus-DZ-v25-University-Isolation-Legacy-University-Setup.zip"
   GRADLE_VERSION: "8.9"
 
 jobs:
@@ -26,15 +25,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           if [ ! -f "$PROJECT_ZIP" ]; then
             echo "ERROR: Missing $PROJECT_ZIP"
-            echo "ZIP files available:"
             find . -maxdepth 3 -type f -iname "*.zip"
             exit 1
           fi
-
-          echo "ZIP file found:"
           ls -lh "$PROJECT_ZIP"
 
       - name: Set up Java 17
@@ -51,14 +46,9 @@ jobs:
           log-accepted-android-sdk-licenses: false
 
       - name: Install Android SDK components
-        shell: bash
         run: |
           set -euo pipefail
-
-          sdkmanager \
-            "platforms;android-35" \
-            "build-tools;35.0.0" \
-            "platform-tools"
+          sdkmanager "platforms;android-35" "build-tools;35.0.0" "platform-tools"
 
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
@@ -69,21 +59,18 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-
           mkdir -p extracted
           unzip -q "$PROJECT_ZIP" -d extracted
 
           PROJECT_DIR="extracted/CampusDZ_Android"
 
-          if [ ! -f "$PROJECT_DIR/settings.gradle" ] && \
-             [ ! -f "$PROJECT_DIR/settings.gradle.kts" ]; then
+          if [ ! -f "$PROJECT_DIR/settings.gradle" ] && [ ! -f "$PROJECT_DIR/settings.gradle.kts" ]; then
             echo "ERROR: settings.gradle not found."
             find extracted -maxdepth 5 -type f | head -100
             exit 1
           fi
 
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && \
-             [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
             echo "ERROR: app/build.gradle not found."
             exit 1
           fi
@@ -95,8 +82,6 @@ jobs:
 
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
 
-          echo "Project extracted successfully."
-
       - name: Prepare release signing
         shell: bash
         env:
@@ -106,14 +91,12 @@ jobs:
         run: |
           set -euo pipefail
 
-          if [ -z "${CAMPUS_KEYSTORE_BASE64:-}" ] || \
-             [ -z "${CAMPUS_KEYSTORE_PASSWORD:-}" ]; then
+          if [ -z "${CAMPUS_KEYSTORE_BASE64:-}" ] || [ -z "${CAMPUS_KEYSTORE_PASSWORD:-}" ]; then
             echo "ERROR: Release signing secrets are missing."
             exit 1
           fi
 
           KEYSTORE_PATH="$GITHUB_WORKSPACE/campus-release.keystore"
-
           echo "$CAMPUS_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
 
           if [ ! -s "$KEYSTORE_PATH" ]; then
@@ -132,67 +115,45 @@ jobs:
 
           echo "BUILD_TYPE=release" >> "$GITHUB_ENV"
 
-          echo "Release keystore prepared."
-
       - name: Verify signing file
-        shell: bash
         run: |
           set -euo pipefail
-
-          if [ ! -f "$CAMPUS_KEYSTORE_FILE" ]; then
-            echo "ERROR: Keystore not found."
-            exit 1
-          fi
-
+          test -f "$CAMPUS_KEYSTORE_FILE"
           echo "Keystore file exists."
 
       - name: Build APK and AAB
         shell: bash
         run: |
           set -euo pipefail
-
           cd "$PROJECT_DIR"
-
-          echo "Java version:"
           java -version
-
-          echo "Gradle version:"
           gradle --version
-
           gradle --no-daemon clean assembleRelease bundleRelease
 
       - name: Collect APK and AAB
         shell: bash
         run: |
           set -euo pipefail
-
           mkdir -p "$GITHUB_WORKSPACE/output"
 
           find "$PROJECT_DIR/app/build/outputs" \
-            -type f \
-            \( -name "*.apk" -o -name "*.aab" \) \
+            -type f \( -name "*.apk" -o -name "*.aab" \) \
             -exec cp {} "$GITHUB_WORKSPACE/output/" \;
 
           APK_COUNT=$(find output -type f -name "*.apk" | wc -l)
           AAB_COUNT=$(find output -type f -name "*.aab" | wc -l)
 
-          if [ "$APK_COUNT" -eq 0 ]; then
-            echo "ERROR: APK not generated."
+          if [ "$APK_COUNT" -eq 0 ] || [ "$AAB_COUNT" -eq 0 ]; then
+            echo "ERROR: APK or AAB not generated."
             exit 1
           fi
 
-          if [ "$AAB_COUNT" -eq 0 ]; then
-            echo "ERROR: AAB not generated."
-            exit 1
-          fi
-
-          echo "Generated files:"
           ls -lh output
 
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
-          name: Campus-DZ-v25-University-Display-Fix-APK-AAB
+          name: Campus-DZ-v25-Legacy-University-Setup-APK-AAB
           path: output/*
           if-no-files-found: error
           retention-days: 30
