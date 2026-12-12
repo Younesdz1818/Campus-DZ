@@ -1,5 +1,5 @@
 
-name: Build Campus DZ v24 - Vertical Scroll Fix APK and AAB
+name: Build Campus DZ v25 - University Isolation APK and AAB
 
 on:
   workflow_dispatch:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  PROJECT_ZIP: "Campus-DZ-v24-Vertical-Scroll-Fix.zip"
+  PROJECT_ZIP: "Campus-DZ-v25-University-Isolation.zip"
   GRADLE_VERSION: "8.9"
 
 jobs:
@@ -29,7 +29,8 @@ jobs:
 
           if [ ! -f "$PROJECT_ZIP" ]; then
             echo "ERROR: Missing $PROJECT_ZIP"
-            ls -lah
+            echo "ZIP files available:"
+            find . -maxdepth 2 -type f -iname "*.zip"
             exit 1
           fi
 
@@ -48,6 +49,16 @@ jobs:
           accept-android-sdk-licenses: true
           log-accepted-android-sdk-licenses: false
 
+      - name: Install Android SDK components
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          sdkmanager \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "platform-tools"
+
       - name: Install Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -63,13 +74,15 @@ jobs:
 
           PROJECT_DIR="extracted/CampusDZ_Android"
 
-          if [ ! -f "$PROJECT_DIR/settings.gradle" ]; then
+          if [ ! -f "$PROJECT_DIR/settings.gradle" ] && \
+             [ ! -f "$PROJECT_DIR/settings.gradle.kts" ]; then
             echo "ERROR: settings.gradle not found."
             find extracted -maxdepth 5 -type f | head -100
             exit 1
           fi
 
-          if [ ! -f "$PROJECT_DIR/app/build.gradle" ]; then
+          if [ ! -f "$PROJECT_DIR/app/build.gradle" ] && \
+             [ ! -f "$PROJECT_DIR/app/build.gradle.kts" ]; then
             echo "ERROR: app/build.gradle not found."
             exit 1
           fi
@@ -108,7 +121,6 @@ jobs:
           fi
 
           echo "CAMPUS_KEYSTORE_FILE=$KEYSTORE_PATH" >> "$GITHUB_ENV"
-
           echo "CAMPUS_KEYSTORE_PASSWORD=$CAMPUS_KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
 
           if [ -n "${CAMPUS_KEY_PASSWORD:-}" ]; then
@@ -140,6 +152,9 @@ jobs:
 
           cd "$PROJECT_DIR"
 
+          echo "Java version:"
+          java -version
+
           echo "Gradle version:"
           gradle --version
 
@@ -157,19 +172,6 @@ jobs:
             \( -name "*.apk" -o -name "*.aab" \) \
             -exec cp {} "$GITHUB_WORKSPACE/output/" \;
 
-          if [ -z "$(find "$GITHUB_WORKSPACE/output" -type f -print -quit)" ]; then
-            echo "ERROR: No APK or AAB files generated."
-            exit 1
-          fi
-
-          echo "Generated files:"
-          ls -lh "$GITHUB_WORKSPACE/output"
-
-      - name: Verify APK and AAB
-        shell: bash
-        run: |
-          set -euo pipefail
-
           APK_COUNT=$(find output -type f -name "*.apk" | wc -l)
           AAB_COUNT=$(find output -type f -name "*.aab" | wc -l)
 
@@ -183,15 +185,13 @@ jobs:
             exit 1
           fi
 
-          echo "APK count: $APK_COUNT"
-          echo "AAB count: $AAB_COUNT"
-
+          echo "Generated files:"
           ls -lh output
 
       - name: Upload APK and AAB
         uses: actions/upload-artifact@v4
         with:
-          name: Campus-DZ-v24-Vertical-Scroll-Fix-APK-AAB
+          name: Campus-DZ-v25-University-Isolation-APK-AAB
           path: output/*
           if-no-files-found: error
           retention-days: 30
