@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 env:
-  PROJECT_ZIP: "Campus-DZ-v25-University-Isolation-Phase2.zip"
+  PROJECT_ZIP: "Campus-DZ-v25-University-Isolation-Phase2(1).zip"
   GRADLE_VERSION: "8.9"
 
 jobs:
