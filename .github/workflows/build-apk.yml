@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  PROJECT_ZIP: "Campus-DZ-v25-University-Logos-Student-Card-Final-Fix.zip"
+  PROJECT_ZIP: "Campus-DZ-v25-University-Logos-Student-Card-Fix-Corrected.zip"
   GRADLE_VERSION: "8.9"
 
 jobs:
