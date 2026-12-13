@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  PROJECT_ZIP: "Campus-DZ-v25-University-Isolation-Legacy-University-Setup.zip"
+  PROJECT_ZIP: "Campus-DZ-v25-University-Isolation-Batch22-Integrated.zip"
   GRADLE_VERSION: "8.9"
 
 jobs:
