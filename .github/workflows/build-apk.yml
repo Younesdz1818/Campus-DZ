@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  PROJECT_ZIP: "Campus-DZ-v25-University-Logos-Adrar-Facebook-First-Fallback.zip"
+  PROJECT_ZIP: "Campus-DZ-v25-All-Universities-Logo-Fallback.zip"
   GRADLE_VERSION: "8.9"
 
 jobs:
