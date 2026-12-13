@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 env:
-  PROJECT_ZIP: "Campus-DZ-v25-All-Universities-Logo-Fallback.zip"
+  PROJECT_ZIP: "Campus-DZ-v25-University-Logo-Layout-and-Student-Card-Fix.zip"
   GRADLE_VERSION: "8.9"
 
 jobs:
