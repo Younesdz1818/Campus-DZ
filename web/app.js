@@ -39,6 +39,36 @@
   async function uploadLibrary(){const f=$("libfile").files[0];if(!f||f.type!=="application/pdf"||f.size>20*1024*1024)return msg("اختر PDF لا يتجاوز 20 ميغابايت.","Choisissez un PDF de moins de 20 Mo.");const b=$("libup");b.disabled=true;try{const form=new FormData();form.append("title",$("libtitle").value.trim());form.append("description",$("libdesc").value.trim());form.append("specialty",$("lspec").value.trim());form.append("study_year",$("lyear").value.trim());form.append("semester",$("lsem").value);form.append("module",$("lmod").value.trim());form.append("category","course");form.append("file",f,f.name);const token=await S.user.getIdToken(true),r=await fetch(SUPABASE_URL+"/functions/v1/library-api?action=upload",{method:"POST",headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+token},body:form});if(!r.ok)throw Error("upload");msg("تم إرسال الملف للمراجعة.","Document envoyé pour modération.");$("libfile").value="";}catch(e){msg("فشل الرفع. تحقق من خدمة المكتبة وصلاحيات الحساب.","Échec du dépôt. Vérifiez le service et les autorisations.");}finally{b.disabled=false;}}
   function news(){$("cdzMain").innerHTML=head("أخبار الجامعة","Actualités universitaires",esc(S.app&&S.app.universityName||""))+'<div class="cdz-box"><h3>'+t("مصادر أخبار الجامعة","Sources d’actualités")+'</h3><div class="cdz-sub">'+t("تطبيق Android يجلب الأخبار عبر دليل مصادر الجامعات وWordPress/RSS. نسخة الويب تحتاج إلى موصل خادمي لتجاوز قيود CORS؛ لم أضع أخبارًا وهمية.","L’application Android utilise un répertoire de sources et WordPress/RSS. La version web nécessite un connecteur serveur pour éviter CORS. Aucun faux article n’est affiché.")+'</div></div>';}
   async function loadUser(u){S.user=u;const a=await db.collection("studentApplications").doc(u.uid).get();S.app=a.data()||{};const sid=S.app.studentNumber||u.email.split("@")[0];let st=await db.collection("students").doc(sid).get();if(!st.exists){const q=await db.collection("students").where("uid","==",u.uid).limit(1).get();if(!q.empty)st=q.docs[0];}S.student=st.exists?st.data():{};}
-  auth.onAuthStateChanged(async u=>{if(!u)return;try{S.user=u;const token=await u.getIdTokenResult(true);S.admin=token.claims.admin===true;if(!S.admin){await loadUser(u);if(S.app.status==="approved")mount();}}catch(e){console.warn("Campus DZ web modules",e);}});
+
+  function adminTools(){
+    const v=$("adminView");if(!v||$("cdzAdmin"))return;
+    const box=document.createElement("div");box.id="cdzAdmin";box.className="panel";box.style.marginTop="16px";
+    box.innerHTML='<h2>'+t("إدارة Campus DZ","Administration Campus DZ")+'</h2><p class="cdz-sub">'+t("مراجعة طلبات الطلبة وإعلانات السوق وبلاغات المفقودات.","Modération des demandes, annonces et signalements.")+'</p><div class="cdz-actions"><button class="cdz-btn" id="adStudents">'+t("طلبات الطلبة","Étudiants")+'</button><button class="cdz-btn alt" id="adMarket">'+t("إعلانات السوق","Marché")+'</button><button class="cdz-btn alt" id="adLost">'+t("بلاغات المفقودات","Objets perdus")+'</button></div><div id="adRows" style="margin-top:14px"></div>';
+    v.appendChild(box);$("adStudents").onclick=adminStudents;$("adMarket").onclick=()=>adminItems("marketListings");$("adLost").onclick=()=>adminItems("lostFoundReports");adminStudents();
+  }
+  async function adminStudents(){
+    const el=$("adRows");if(!el)return;el.innerHTML='<div class="cdz-empty">'+t("جارٍ التحميل…","Chargement…")+'</div>';
+    try{const snap=await db.collection("studentApplications").where("status","==","pending").get();el.innerHTML=snap.empty?'<div class="cdz-empty">'+t("لا توجد طلبات معلّقة.","Aucune demande en attente.")+'</div>':snap.docs.map(d=>'<article class="cdz-item"><h4>'+esc(d.data().studentNumber||d.id)+'</h4><div class="cdz-sub">'+esc(d.data().universityName||"")+'</div><div class="cdz-actions"><button class="cdz-btn" data-yes="'+d.id+'">'+t("قبول","Approuver")+'</button><button class="cdz-btn red" data-no="'+d.id+'">'+t("رفض","Refuser")+'</button></div></article>').join("");
+      el.querySelectorAll("[data-yes]").forEach(b=>b.onclick=()=>adminStudentStatus(b.dataset.yes,"approved"));el.querySelectorAll("[data-no]").forEach(b=>b.onclick=()=>adminStudentStatus(b.dataset.no,"rejected"));
+    }catch(e){el.innerHTML='<div class="cdz-empty">'+t("تعذر تحميل الطلبات؛ تحقق من صلاحيات المدير.","Impossible de charger les demandes.")+'</div>';}
+  }
+  async function adminStudentStatus(uid,status){
+    if(!confirm(t(status==="approved"?"تأكيد قبول الطالب؟":"تأكيد رفض الطلب؟",status==="approved"?"Confirmer l’approbation ?":"Confirmer le refus ?")))return;
+    try{const q=await db.collection("students").where("uid","==",uid).get(),batch=db.batch(),up={status,reviewedAt:firebase.firestore.FieldValue.serverTimestamp(),reviewedBy:S.user.uid};batch.update(db.collection("studentApplications").doc(uid),up);q.docs.forEach(d=>batch.update(d.ref,up));await batch.commit();msg("تم تحديث حالة الطالب.","Statut étudiant mis à jour.");adminStudents();}
+    catch(e){msg("تعذر تحديث الطلب. راجع قواعد Firestore.","Modification impossible. Vérifiez Firestore.");}
+  }
+  async function adminItems(collection){
+    const el=$("adRows");el.innerHTML='<div class="cdz-empty">'+t("جارٍ التحميل…","Chargement…")+'</div>';
+    try{const snap=await db.collection(collection).where("status","==","pending").get();el.innerHTML=snap.empty?'<div class="cdz-empty">'+t("لا توجد عناصر معلّقة.","Aucun élément en attente.")+'</div>':snap.docs.map(d=>{const x=d.data();return '<article class="cdz-item"><h4>'+esc(x.title||x.itemName||"—")+'</h4><div class="cdz-sub">'+esc(x.description||"")+'</div><div class="cdz-actions"><button class="cdz-btn" data-ok="'+d.id+'">'+t("قبول","Approuver")+'</button><button class="cdz-btn red" data-rej="'+d.id+'">'+t("رفض","Refuser")+'</button></div></article>';}).join("");
+      el.querySelectorAll("[data-ok]").forEach(b=>b.onclick=()=>adminReview(collection,b.dataset.ok,"approved"));el.querySelectorAll("[data-rej]").forEach(b=>b.onclick=()=>adminReview(collection,b.dataset.rej,"rejected"));
+    }catch(e){el.innerHTML='<div class="cdz-empty">'+t("تعذر تحميل العناصر؛ تحقق من صلاحيات المدير.","Impossible de charger les éléments.")+'</div>';}
+  }
+  async function adminReview(collection,id,status){
+    try{await db.collection(collection).doc(id).update({status,reviewedBy:S.user.uid,reviewedAt:firebase.firestore.FieldValue.serverTimestamp()});msg("تم تحديث الحالة.","Statut mis à jour.");adminItems(collection);}
+    catch(e){msg("تعذر تحديث العنصر. تحقق من صلاحيات المدير.","Modification impossible. Vérifiez les droits admin.");}
+  }
+  $("langBtn")?.addEventListener("click",()=>{S.lang=document.documentElement.lang==="fr"?"ar":"fr";if($("cdzApp"))render(S.page);});
+
+  auth.onAuthStateChanged(async u=>{if(!u)return;try{S.user=u;const token=await u.getIdTokenResult(true);S.admin=token.claims.admin===true;if(S.admin){adminTools();return;}await loadUser(u);if(S.app.status==="approved")mount();}catch(e){console.warn("Campus DZ web modules",e);}});
   window.CampusDZWeb={render,refresh:()=>render(S.page)};
 })();
