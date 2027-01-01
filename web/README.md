@@ -1,24 +1,41 @@
 # Campus DZ Web
 
-This folder contains the first browser-native web portal for Campus DZ. It is separate from the Android Gradle project and reuses the existing Firebase project.
+Browser-native web portal for Campus DZ. It lives in `web/` and does not replace or modify the Android application at the repository root.
 
-## Current implementation
-- Arabic/French interface switch with RTL/LTR direction.
-- Student login uses the same identifier as Android: `{8-digit-student-number}@campusdz.app`.
-- Firebase Authentication session handling.
-- Reads the signed-in student's approval status from `studentApplications/{uid}`.
-- Reads the student profile from `students/{studentNumber}`.
-- Admin recognition uses the existing Firebase custom claim `admin: true`.
-- Admin view lists pending student verification requests (subject to existing Firestore rules).
+## Implemented in the current web build
 
-## Firebase setup required before deployment
+- Arabic/French interface and RTL/LTR switching.
+- Student sign-in using the same 8-digit student number and Firebase Authentication account as Android (`{studentNumber}@campusdz.app`).
+- Reads the approval record from `studentApplications/{uid}` and the student profile from `students`.
+- Admin recognition through the Firebase custom claim `admin: true`.
+- Student home dashboard and digital student-card preview.
+- Student profile view; identity fields remain read-only when the student profile is approved, matching the Android app's rule.
+- Marketplace listing creation and university-scoped listing display, with new listings submitted as `pending`.
+- Lost-and-found report creation and university-scoped display, with new reports submitted as `pending`.
+- Library browser and PDF upload wired to the existing Supabase `library-api` Edge Function using the signed-in Firebase ID token.
+- Basic admin moderation UI for pending student applications, marketplace listings, and lost-and-found reports.
+
+## Important integration limits
+
+- This is an initial browser port, not yet a verified production release. Firestore rules, Supabase Edge Function CORS settings, and all user roles must be tested against the live project.
+- The Firebase Web App configuration still needs the exact `appId` and any other values shown by Firebase Console > Project settings > Your apps > Web app. Do not guess these values.
+- University news in Android uses `university_sources.json` plus WordPress/RSS retrieval. Browser-side retrieval needs a server-side proxy/connector to avoid CORS limitations; the web build currently explains this rather than displaying fabricated articles.
+- The current digital card is a web preview based on the authenticated profile. It does not yet retrieve private front/back student-card images from the protected Supabase storage function.
+- Messaging, notifications, marketplace chat/deals/reviews, lost-and-found chat/return workflows, library favorites/reviews, and the remaining Android-only integrations are not yet ported.
+- Admin actions depend on the existing Firestore security rules and the authenticated admin custom claim. Never loosen rules just to make a screen work.
+
+## Firebase setup before deployment
+
 1. In Firebase Console, open project `campus-dz-d2a18`.
-2. Add a **Web app** in Project settings and copy its web app configuration.
-3. Add the final hosting domain to Authentication > Settings > Authorized domains.
-4. Confirm the existing Firestore rules permit the intended web operations. Do not loosen rules just to make the UI work.
-5. Replace the Firebase configuration in `index.html` with the exact Web app configuration from Firebase Console. The API key is a public client identifier; never put service-account credentials or Admin SDK private keys in this file.
+2. Add a Web app named `Campus DZ Web` if one has not already been registered.
+3. Copy the exact Web app configuration, including `appId`, into `web/index.html`.
+4. Add the final hosting domain to Authentication > Settings > Authorized domains.
+5. Verify Firestore rules and test student/admin accounts.
 
-## Next implementation phases
-The current commit establishes the web authentication and role-aware entry point. The Android app uses a large JavaScript interface named `CampusBridge` backed by native Firebase and Supabase calls. Those calls must be ported to browser-side Firebase/Supabase services individually; they cannot work by copying the Android HTML alone. The next phases are the digital student card, university news, library, lost-and-found, marketplace, messaging, and full admin workflows.
+## Supabase
 
-Keep the Android project at the repository root unchanged.
+The web library uses the existing project URL and publishable key configured in the Android source. It calls `/functions/v1/library-api` with the signed-in user's Firebase ID token. Keep the storage buckets private and never put a Supabase service-role key or Firebase service-account private key in browser code.
+
+## Deployment
+
+The repository can be deployed as a static site with `web/` as the root directory (or configured with the repository root and `web/index.html` as the entry point). Do not delete or move the Android Gradle project.
