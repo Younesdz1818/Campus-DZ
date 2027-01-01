@@ -10,7 +10,7 @@
   const css=document.createElement("style");
   css.textContent="#cdzApp{display:grid;grid-template-columns:220px 1fr;gap:16px;margin-top:20px}#cdzSide{background:#102a43;border-radius:16px;padding:10px;height:max-content;position:sticky;top:12px}#cdzSide button{display:block;width:100%;text-align:start;border:0;background:transparent;color:#e5edf2;padding:12px;border-radius:9px;font-weight:bold}#cdzSide button.active,#cdzSide button:hover{background:#ffffff20;color:#f0c66e}#cdzMain{min-width:0}.cdz-title{color:#102a43;margin:0 0 5px}.cdz-sub{font-size:13px;color:#667b8a;line-height:1.7}.cdz-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.cdz-box,.cdz-item{background:white;border:1px solid #e2e9ef;border-radius:14px;padding:16px;margin-bottom:12px}.cdz-box h3,.cdz-item h4{margin:0 0 8px;color:#102a43}.cdz-btn{border:0;border-radius:9px;padding:10px 13px;background:#102a43;color:white;font-weight:bold;cursor:pointer}.cdz-btn.alt{background:#edf4f7;color:#24556a}.cdz-btn.red{background:#b42318}.cdz-field{display:grid;gap:6px;margin:10px 0}.cdz-field label{font-size:13px;font-weight:bold}.cdz-field input,.cdz-field textarea,.cdz-field select{width:100%;padding:11px;border:1px solid #cfdae2;border-radius:9px;font:inherit;background:#fbfcfd}.cdz-field textarea{min-height:80px}.cdz-empty{padding:20px;text-align:center;color:#667b8a;background:#f7fafc;border:1px dashed #ccd8e0;border-radius:12px}.cdz-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}.cdz-pill{font-size:11px;padding:4px 8px;background:#fff4d8;color:#755519;border-radius:20px}.cdz-cardface{max-width:500px;margin:10px auto;background:linear-gradient(130deg,#102a43,#176b87);color:white;border-radius:18px;padding:24px;box-shadow:0 14px 30px #102a4325}.cdz-cardface .gold{color:#f0c66e}.cdz-cardface .name{font-size:24px;font-weight:bold;margin:25px 0 5px}@media(max-width:700px){#cdzApp{grid-template-columns:1fr}#cdzSide{position:static;display:flex;overflow:auto;gap:4px}#cdzSide button{white-space:nowrap;width:auto;flex:0 0 auto;padding:10px}}";
   document.head.appendChild(css);
-  const nav=[["home","⌂","الرئيسية","Accueil"],["card","▣","بطاقتي","Ma carte"],["market","▤","السوق الجامعي","Marché"],["lost","⌕","المفقودات","Objets perdus"],["library","▥","المكتبة","Bibliothèque"],["news","◉","أخبار الجامعة","Actualités"],["profile","♙","ملفي الشخصي","Mon profil"]];
+  const nav=[["home","⌂","الرئيسية","Accueil"],["card","▣","بطاقتي","Ma carte"],["market","▤","السوق الجامعي","Marché"],["lost","⌕","المفقودات","Objets perdus"],["library","▥","المكتبة","Bibliothèque"],["news","◉","أخبار الجامعة","Actualités"],["messages","✉","محادثاتي","Messages"],["notifications","♧","الإشعارات","Notifications"],["profile","♙","ملفي الشخصي","Mon profil"]];
   function mount(){
     const home=$("homeView");if(!home||$("cdzApp"))return;
     home.querySelector(".hero")?.classList.add("hidden");home.querySelector(".panel")?.classList.add("hidden");home.querySelector(".grid")?.classList.add("hidden");
@@ -37,6 +37,98 @@
     $("lsearch").onclick=loadLibrary;$("libup").onclick=uploadLibrary;await loadLibrary();}
   async function loadLibrary(){const el=$("librows");if(!el)return;try{const p=new URLSearchParams({action:"list"});[["lspec","specialty"],["lmod","module"],["lyear","study_year"],["lsem","semester"]].forEach(x=>{const v=$(x[0]).value.trim();if(v)p.set(x[1],v);});const d=await libApi("?"+p.toString()),rows=d.items||d.files||[];el.innerHTML=rows.length?rows.map(x=>'<article class="cdz-item"><h4>'+esc(x.title||x.filename||"Document")+'</h4><div class="cdz-sub">'+esc(x.description||"")+'</div><button class="cdz-btn alt" data-file="'+esc(x.id||x.file_id||"")+'">'+t("فتح PDF","Ouvrir PDF")+'</button></article>').join(""):'<div class="cdz-empty">'+t("لا توجد ملفات مطابقة.","Aucun document.")+'</div>';el.querySelectorAll("[data-file]").forEach(b=>b.onclick=async()=>{try{const x=await libApi("?action=download&file_id="+encodeURIComponent(b.dataset.file));if(x.url)window.open(x.url,"_blank","noopener");}catch(e){msg("تعذر فتح الملف.","Impossible d’ouvrir le PDF.");}});}catch(e){el.innerHTML='<div class="cdz-empty">'+t("تعذر الاتصال بخدمة المكتبة. تحقق من نشر library-api وإعدادات CORS.","Service indisponible. Vérifiez library-api et CORS.")+'</div>';}}
   async function uploadLibrary(){const f=$("libfile").files[0];if(!f||f.type!=="application/pdf"||f.size>20*1024*1024)return msg("اختر PDF لا يتجاوز 20 ميغابايت.","Choisissez un PDF de moins de 20 Mo.");const b=$("libup");b.disabled=true;try{const form=new FormData();form.append("title",$("libtitle").value.trim());form.append("description",$("libdesc").value.trim());form.append("specialty",$("lspec").value.trim());form.append("study_year",$("lyear").value.trim());form.append("semester",$("lsem").value);form.append("module",$("lmod").value.trim());form.append("category","course");form.append("file",f,f.name);const token=await S.user.getIdToken(true),r=await fetch(SUPABASE_URL+"/functions/v1/library-api?action=upload",{method:"POST",headers:{apikey:SUPABASE_KEY,Authorization:"Bearer "+token},body:form});if(!r.ok)throw Error("upload");msg("تم إرسال الملف للمراجعة.","Document envoyé pour modération.");$("libfile").value="";}catch(e){msg("فشل الرفع. تحقق من خدمة المكتبة وصلاحيات الحساب.","Échec du dépôt. Vérifiez le service et les autorisations.");}finally{b.disabled=false;}}
+
+  let activeMarketChatId="",marketChatUnsub=null,marketMessagesUnsub=null,noticeUnsub=null;
+  function stopLive(ref){if(ref){try{ref();}catch(e){}}}
+  function marketChatList(){
+    const el=$("marketChatRows");if(!el)return;
+    el.innerHTML='<div class="cdz-empty">'+t("جارٍ تحميل المحادثات…","Chargement…")+'</div>';
+    const uid=S.user.uid;
+    const q1=db.collection("marketChats").where("buyerUid","==",uid).get();
+    const q2=db.collection("marketChats").where("sellerUid","==",uid).get();
+    Promise.all([q1,q2]).then(ss=>{
+      const map=new Map();ss.forEach(s=>s.docs.forEach(d=>map.set(d.id,{id:d.id,...d.data()})));
+      const rows=[...map.values()].sort((a,b)=>(b.updatedAt?.seconds||0)-(a.updatedAt?.seconds||0));
+      el.innerHTML=rows.length?rows.map(x=>{
+        const other=x.buyerUid===uid?(x.sellerName||t("البائع","Vendeur")):(x.buyerName||t("المشتري","Acheteur"));
+        return '<button class="cdz-item" style="width:100%;text-align:start" data-open-market-chat="'+esc(x.id)+'"><b>'+esc(other)+'</b><div class="cdz-sub">'+esc(x.listingTitle||t("إعلان السوق","Annonce"))+' · '+esc(x.lastMessage||t("ابدأ المحادثة","Commencer la conversation"))+'</div></button>';
+      }).join(""):'<div class="cdz-empty">'+t("لا توجد محادثات سوق بعد. افتح إعلانًا للتواصل مع صاحبه.","Aucune conversation. Ouvrez une annonce pour contacter son propriétaire.")+'</div>';
+      el.querySelectorAll("[data-open-market-chat]").forEach(b=>b.onclick=()=>openMarketChat(b.dataset.openMarketChat));
+    }).catch(()=>el.innerHTML='<div class="cdz-empty">'+t("تعذر تحميل المحادثات. تحقق من قواعد Firestore.","Impossible de charger les conversations. Vérifiez Firestore.")+'</div>');
+  }
+  function openMarketChat(id){
+    activeMarketChatId=id;stopLive(marketMessagesUnsub);
+    const panel=$("marketChatView");if(panel)panel.hidden=false;
+    const doc=db.collection("marketChats").doc(id);
+    doc.get().then(s=>{if(!s.exists)throw Error("missing");const d=s.data(),uid=S.user.uid;
+      if(d.buyerUid!==uid&&d.sellerUid!==uid)throw Error("forbidden");
+      $("marketChatTitle").textContent=d.listingTitle||t("محادثة السوق","Conversation du marché");
+      marketMessagesUnsub=doc.collection("messages").orderBy("createdAt","asc").limit(150).onSnapshot(snap=>{
+        const box=$("marketMessages");if(!box)return;
+        box.innerHTML=snap.empty?'<div class="cdz-empty">'+t("ابدأ المحادثة برسالة قصيرة.","Commencez par un message.")+'</div>':snap.docs.map(m=>{const x=m.data(),mine=x.senderUid===uid;return '<div style="display:flex;justify-content:'+(mine?"flex-start":"flex-end")+'"><div class="cdz-item" style="max-width:82%;background:'+(mine?"#e8f1fa":"#fff")+'"><div>'+esc(x.text||"")+'</div><div class="cdz-sub">'+(x.createdAt?.toDate?x.createdAt.toDate().toLocaleString():"")+'</div></div></div>';}).join("");
+        box.scrollTop=box.scrollHeight;
+      },()=>{$("marketMessages").innerHTML='<div class="cdz-empty">'+t("تعذر تحميل الرسائل.","Impossible de charger les messages.")+'</div>';});
+    }).catch(()=>msg("لا يمكن فتح هذه المحادثة.","Impossible d’ouvrir cette conversation."));
+  }
+  async function sendMarketMessage(){
+    const input=$("marketMessageInput"),btn=$("marketMessageSend"),textValue=input.value.trim();
+    if(!activeMarketChatId||!textValue)return;
+    if(textValue.length>1000)return msg("الرسالة طويلة جدًا.","Message trop long.");
+    btn.disabled=true;
+    try{
+      const ref=db.collection("marketChats").doc(activeMarketChatId),snap=await ref.get();
+      if(!snap.exists)throw Error("missing");const d=snap.data(),uid=S.user.uid;
+      if(d.buyerUid!==uid&&d.sellerUid!==uid)throw Error("forbidden");
+      await ref.collection("messages").add({senderUid:uid,text:textValue,createdAt:firebase.firestore.FieldValue.serverTimestamp()});
+      await ref.update({lastMessage:textValue,updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+      input.value="";
+    }catch(e){msg("تعذر إرسال الرسالة. تحقق من قواعد Firestore.","Envoi impossible. Vérifiez Firestore.");}
+    finally{btn.disabled=false;}
+  }
+  async function startMarketChat(listing){
+    try{
+      const uid=S.user.uid,ref=db.collection("marketListings").doc(listing),snap=await ref.get();
+      if(!snap.exists)throw Error("missing");const x=snap.data();
+      if(x.ownerUid===uid)return msg("هذا إعلانك أنت.","C’est votre annonce.");
+      if(x.status!=="approved"||(x.availabilityStatus||"available")!=="available")throw Error("unavailable");
+      const [a,b]=await Promise.all([
+        db.collection("marketChats").where("listingId","==",listing).where("buyerUid","==",uid).limit(1).get(),
+        db.collection("marketChats").where("listingId","==",listing).where("sellerUid","==",uid).limit(1).get()
+      ]);
+      let chat=!a.empty?a.docs[0]:!b.empty?b.docs[0]:null;
+      if(!chat){
+        const seller=await db.collection("students").where("uid","==",x.ownerUid).limit(1).get();
+        const buyer= S.student||{};
+        const sellerData=seller.empty?{}:seller.docs[0].data();
+        const newRef=db.collection("marketChats").doc();
+        await newRef.set({listingId:listing,listingTitle:x.title||"",buyerUid:uid,sellerUid:x.ownerUid,buyerName:[buyer.firstName,buyer.lastName].filter(Boolean).join(" "),sellerName:[sellerData.firstName,sellerData.lastName].filter(Boolean).join(" "),lastMessage:"",createdAt:firebase.firestore.FieldValue.serverTimestamp(),updatedAt:firebase.firestore.FieldValue.serverTimestamp()});
+        chat={id:newRef.id};
+      }
+      render("messages");setTimeout(()=>openMarketChat(chat.id),0);
+    }catch(e){msg("تعذر بدء المحادثة. تحقق من صلاحيات Firestore.","Impossible de démarrer la conversation. Vérifiez Firestore.");}
+  }
+  function messages(){
+    stopLive(marketChatUnsub);stopLive(marketMessagesUnsub);activeMarketChatId="";
+    $("cdzMain").innerHTML=head("محادثاتي","Mes conversations",t("محادثات السوق الخاصة بين الطلبة.","Conversations privées du marché entre étudiants."))+
+      '<div class="cdz-box"><div class="cdz-actions"><button class="cdz-btn alt" id="refreshMarketChats">'+t("تحديث","Actualiser")+'</button></div><div id="marketChatRows" class="cdz-list"></div></div>'+
+      '<div class="cdz-box" id="marketChatView" hidden><div class="cdz-head"><h3 id="marketChatTitle"></h3><button class="cdz-btn alt" id="closeMarketChat">'+t("إغلاق","Fermer")+'</button></div><div id="marketMessages" style="height:300px;overflow:auto"></div><div class="cdz-actions"><input id="marketMessageInput" maxlength="1000" placeholder="'+t("اكتب رسالة…","Écrire un message…")+'" style="flex:1;min-width:0;border:1px solid #cfdae2;border-radius:9px;padding:11px"><button class="cdz-btn" id="marketMessageSend">'+t("إرسال","Envoyer")+'</button></div></div>';
+    $("refreshMarketChats").onclick=marketChatList;$("closeMarketChat").onclick=()=>{stopLive(marketMessagesUnsub);$("marketChatView").hidden=true;};
+    $("marketMessageSend").onclick=sendMarketMessage;$("marketMessageInput").onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();sendMarketMessage();}};
+    marketChatList();
+  }
+  function notifications(){
+    stopLive(noticeUnsub);
+    $("cdzMain").innerHTML=head("الإشعارات","Notifications",t("تنبيهات مرتبطة بحسابك الجامعي.","Notifications liées à votre compte étudiant."))+'<div class="cdz-box"><div class="cdz-actions"><button class="cdz-btn alt" id="refreshNotices">'+t("تحديث","Actualiser")+'</button></div><div id="noticeRows" class="cdz-list">'+t("جارٍ التحميل…","Chargement…")+'</div></div>';
+    const el=$("noticeRows");
+    try{
+      noticeUnsub=db.collection("notifications").where("userId","==",S.user.uid).limit(100).onSnapshot(snap=>{
+        const rows=snap.docs.map(d=>({id:d.id,...d.data()})).sort((a,b)=>(b.createdAt?.seconds||0)-(a.createdAt?.seconds||0));
+        el.innerHTML=rows.length?rows.map(x=>'<article class="cdz-item"><h4>'+esc(x.title||t("إشعار Campus DZ","Notification Campus DZ"))+'</h4><div class="cdz-sub">'+esc(x.body||x.message||"")+'</div><div class="cdz-sub">'+(x.createdAt?.toDate?x.createdAt.toDate().toLocaleString():"")+'</div></article>').join(""):'<div class="cdz-empty">'+t("لا توجد إشعارات حاليًا.","Aucune notification pour le moment.")+'</div>';
+      },()=>{el.innerHTML='<div class="cdz-empty">'+t("تعذر تحميل الإشعارات؛ قد تختلف تسمية حقل المستلم في قاعدة البيانات.","Impossible de charger les notifications. Vérifiez le champ destinataire.")+'</div>';});
+    }catch(e){el.textContent=t("تعذر تحميل الإشعارات.","Impossible de charger les notifications.");}
+    $("refreshNotices").onclick=()=>render("notifications");
+  }
+
   function news(){$("cdzMain").innerHTML=head("أخبار الجامعة","Actualités universitaires",esc(S.app&&S.app.universityName||""))+'<div class="cdz-box"><h3>'+t("مصادر أخبار الجامعة","Sources d’actualités")+'</h3><div class="cdz-sub">'+t("تطبيق Android يجلب الأخبار عبر دليل مصادر الجامعات وWordPress/RSS. نسخة الويب تحتاج إلى موصل خادمي لتجاوز قيود CORS؛ لم أضع أخبارًا وهمية.","L’application Android utilise un répertoire de sources et WordPress/RSS. La version web nécessite un connecteur serveur pour éviter CORS. Aucun faux article n’est affiché.")+'</div></div>';}
   async function loadUser(u){S.user=u;const a=await db.collection("studentApplications").doc(u.uid).get();S.app=a.data()||{};const sid=S.app.studentNumber||u.email.split("@")[0];let st=await db.collection("students").doc(sid).get();if(!st.exists){const q=await db.collection("students").where("uid","==",u.uid).limit(1).get();if(!q.empty)st=q.docs[0];}S.student=st.exists?st.data():{};}
 
